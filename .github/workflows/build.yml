@@ -1,55 +1,60 @@
-name: Build Flutter APK from ZIP
+
+name: Build Warung Raka APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract source ZIP
-        run: |
-          mkdir -p /tmp/zip_raw
-          unzip source.zip -d /tmp/zip_raw
-          COUNT=$(ls /tmp/zip_raw | wc -l | tr -d ' ')
-          FIRST=$(ls /tmp/zip_raw | head -1)
-          if [ "$COUNT" = "1" ] && [ -d "/tmp/zip_raw/$FIRST" ]; then
-            mv "/tmp/zip_raw/$FIRST" /tmp/flutter_src
-          else
-            mv /tmp/zip_raw /tmp/flutter_src
-          fi
-          echo "=== Isi /tmp/flutter_src ==="
-          ls /tmp/flutter_src
-
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Setup Flutter SDK
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.x"
           channel: stable
-          cache: true
+
+      - name: Find Flutter project
+        id: project
+        shell: bash
+        run: |
+          PROJECT_DIR=$(dirname "$(find . -name pubspec.yaml -not -path '*/.dart_tool/*' -print -quit)")
+
+          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/pubspec.yaml" ]; then
+            echo "File pubspec.yaml tidak ditemukan!"
+            exit 1
+          fi
+
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Flutter project ditemukan di: $PROJECT_DIR"
+
+      - name: Prepare Android
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        run: flutter create . --platforms=android --project-name=warung_raka
 
       - name: Install dependencies
-        run: cd /tmp/flutter_src && flutter pub get
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        run: flutter pub get
 
-      - name: Analyze
-        run: cd /tmp/flutter_src && flutter analyze --no-fatal-infos || true
+      - name: Build APK
+        working-directory: ${{ steps.project.outputs.project_dir }}
+        run: flutter build apk --release
 
-      - name: Build APK release
-        run: cd /tmp/flutter_src && flutter build apk --release
-
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: release-apk
-          path: /tmp/flutter_src/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 7
+          name: Warung-Raka-APK
+          path: ${{ steps.project.outputs.project_dir }}/build/app/outputs/flutter-apk/app-release.apk
